@@ -74,6 +74,8 @@ jobs:
       TS_SHA: "361bef21cb4bd5d6a5d09d00863231dec9da07a0d17a8cd9f39bc55e62628558"
       GH_TOKEN: ${{ secrets.BACKUP_TOKEN }}
       BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+      BACKUP_SIGNING_KEY: ${{ secrets.BACKUP_SIGNING_KEY }}
+      BACKUP_SIGNING_PUBKEY: ${{ secrets.BACKUP_SIGNING_PUBKEY }}
       GODEBUG: http2client=0
       PUBLIC_TUNNELS: ${{ inputs.public_tunnels || false }}
       PUBLIC_RDP: ${{ inputs.public_rdp || false }}
@@ -190,6 +192,7 @@ jobs:
           done
 
           ELAPSED=$(( $(date +%s) - JOB_START ))
+          echo "ELAPSED_MINUTES=$((ELAPSED/60))" >> "$GITHUB_ENV"
           if [ "$(date +%s)" -lt "$END" ] && [ "$ELAPSED" -lt 3600 ]; then
             echo "Windows stopped after only $((ELAPSED/60)) min. Not saving anything, something is wrong."
             docker logs windows 2>&1 | tail -40
@@ -209,23 +212,51 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run "$GITHUB_WORKFLOW" -R "$GITHUB_REPOSITORY"
 
-- name: Notify Telegram (backup success)
-  if: success() && steps.backup.outcome == 'completed'
-  run: python scripts/telegram_bot.py backup_success
-    env:
-      release_tag: win-${{ github.run_id }}
-      backup_minutes: ${{ env.BACKUP_MINUTES || '310' }}
-      elapsed: ${{ env.ELAPSED_MINUTES || '0' }}
-      severity: low
+      - name: Notify Telegram (backup success)
+        if: ${{ success() && steps.backup.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          release_tag: win-${{ github.run_id }}
+          backup_minutes: ${{ env.BACKUP_MINUTES || '310' }}
+          elapsed: ${{ env.ELAPSED_MINUTES || '0' }}
+          severity: low
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram not configured; skipping."
+            exit 0
+          fi
+          python3 -m pip install -q aiohttp >/dev/null 2>&1 || true
+          python3 scripts/telegram_bot.py backup_success
 
-- name: Notify Telegram (backup failed)
-  if: failure() || (steps.backup.outcome == 'failed')
-  run: python scripts/telegram_bot.py backup_failed
-    env:
-      backup_minutes: ${{ env.BACKUP_MINUTES || '310' }}
-      error: ${{ steps.backup.outputs.attempted == 'true' && 'Backup upload failed after attempted=true was set' || 'Backup process did not complete or was interrupted' }}
-      severity: high
+      - name: Notify Telegram (backup failed)
+        if: ${{ failure() || steps.backup.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          backup_minutes: ${{ env.BACKUP_MINUTES || '310' }}
+          error: ${{ steps.backup.outputs.attempted == 'true' && 'Backup upload failed after attempted=true was set' || 'Backup process did not complete or was interrupted' }}
+          severity: high
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram not configured; skipping."
+            exit 0
+          fi
+          python3 -m pip install -q aiohttp >/dev/null 2>&1 || true
+          python3 scripts/telegram_bot.py backup_failed
 
-- name: Daily Telegram Summary (jaringan waktu pukul 00:00 UTC)
-  if: cron('0 0 * * *')
-  run: python scripts/telegram_bot.py daily_summary
+      - name: Daily Telegram summary
+        if: ${{ github.event_name == 'schedule' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram not configured; skipping."
+            exit 0
+          fi
+          python3 -m pip install -q aiohttp >/dev/null 2>&1 || true
+          python3 scripts/telegram_bot.py daily_summary

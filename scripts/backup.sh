@@ -28,8 +28,8 @@ cleanup() {
   trap - EXIT
   rm -rf -- "$WORK"
   if [ "$format_created" = 1 ]; then rm -f -- "$ROOT/FORMAT"; fi
-  if [ "$was_running" = 1 ]; then
-    log "Restarting Windows"
+  if [ "$was_running" = 1 ] && [ "$rc" -ne 0 ]; then
+    log "Restarting Windows after failed backup"
     "${COMPOSE[@]}" start || printf 'ERROR: failed to restart Windows\n' >&2
   fi
   exit "$rc"

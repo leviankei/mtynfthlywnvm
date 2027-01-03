@@ -29,6 +29,7 @@ if ! has_disk && [ "${1:-}" != "--install" ]; then
   exit 0
 fi
 
+mkdir -p "$STORAGE_DIR" "$SHARED_DIR"
 echo "$DISK_SIZE" > "$STORAGE_DIR/.disk_size"
 log "Starting Windows: CPU=$CPU_CORES RAM=$RAM_SIZE DISK=$DISK_SIZE"
 "${COMPOSE[@]}" up -d
