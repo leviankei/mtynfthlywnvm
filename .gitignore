@@ -1,0 +1,9 @@
+storage/
+shared/
+*.iso
+*.zst
+*.part*
+.env
+oem/rustdesk-password.txt
+storage.old.*/
+shared.old.*/
